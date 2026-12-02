@@ -4458,6 +4458,27 @@ body.theme-dark .img-uploading::before{
 }
 @media print{ .img-uploading::after, .img-uploading::before, .img-pending-badge{ display:none !important; } }
 </style>
+<style id="bluewave-executive-print-polish">
+/* طبقة أخيرة آمنة لتوحيد العرض التنفيذي والطباعة دون تغيير المعادلات. */
+.quotation-page{font-family:"Cairo","Inter",Arial,sans-serif; color:#14213D; overflow:visible;}
+.quotation-table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%;border:1px solid #D8E1EF;border-radius:12px;overflow:hidden;}
+.quotation-table tbody tr{break-inside:avoid;page-break-inside:avoid;}
+.quotation-table tbody tr:nth-child(even) td{background:#F8FAFD;}
+.quotation-table td,.quotation-table th{overflow-wrap:anywhere;word-break:normal;}
+.quotation-table td.col-price,.quotation-table td.col-total,.quotation-table td.col-m2,.quotation-table td.col-q{font-family:"Inter","Cairo",Arial,sans-serif;font-variant-numeric:tabular-nums;text-align:center;}
+.quote-terms,.print-grand-total,#finalTotalRow,.sign-wrap,.pay-schedule{break-inside:avoid;page-break-inside:avoid;}
+@media print{
+  html,body{width:210mm;max-width:210mm;overflow:visible !important;}
+  .quotation-page{width:100%;max-width:100%;margin:0 auto;background:#fff!important;box-shadow:none!important;}
+  .quotation-table{font-size:8.5px!important;}
+  .quotation-table td,.quotation-table th{overflow-wrap:anywhere!important;white-space:normal!important;}
+  .quotation-table tbody tr{break-inside:avoid!important;page-break-inside:avoid!important;}
+  .quote-terms,.print-grand-total,#finalTotalRow,.sign-wrap,.pay-schedule{break-inside:avoid!important;page-break-inside:avoid!important;}
+}
+@media (max-width:700px){.quotation-table{font-size:.72rem}.quotation-table td,.quotation-table th{padding:5px 3px!important}.quote-bottom-actions{gap:8px!important}}
+#windowAddonsAdminPanel{border-inline-start:4px solid #1e3a8a;}
+#windowAddonsAdminPanel table td,#windowAddonsAdminPanel table th{vertical-align:middle;}
+</style>
 </head>
 <body>
 <div class="app">
@@ -4952,6 +4973,26 @@ body.theme-dark .img-uploading::before{
           <tbody id="categoriesAdminTable"></tbody>
         </table>
       </div>
+      <div class="panel" id="windowAddonsAdminPanel">
+        <div class="topbar">
+          <h2 class="section-title" style="margin:0"><i class="fas fa-puzzle-piece"></i> إضافات النوافذ العامة</h2>
+          <button class="btn btn-secondary" onclick="resetGlobalWindowAddonForm()"><i class="fas fa-undo"></i> تفريغ</button>
+        </div>
+        <div class="note" style="margin-bottom:12px;">
+          تُعرّف هنا إضافات مشتركة لكل منتجات النوافذ. اختر طريقة الحساب بدقة: سعر لكل متر مربع أو مبلغ ثابت يضاف لإجمالي النافذة.
+        </div>
+        <div class="grid-4" style="align-items:end;">
+          <input type="hidden" id="windowAddonEditId">
+          <div class="field"><label>اسم الإضافة</label><input id="globalWindowAddonName" placeholder="مثال: شبك حشرات / زجاج مزدوج"></div>
+          <div class="field"><label>السعر</label><input id="globalWindowAddonPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div>
+          <div class="field"><label>طريقة الحساب</label><select id="globalWindowAddonMode"><option value="per_sqm">يضاف إلى سعر المتر / م²</option><option value="flat_total">يضاف إلى إجمالي السعر</option></select></div>
+          <div class="field"><button class="btn btn-primary" onclick="saveGlobalWindowAddon()"><i class="fas fa-save"></i> حفظ الإضافة</button></div>
+        </div>
+        <table style="width:100%; margin-top:14px;">
+          <thead><tr><th>الاسم</th><th>السعر</th><th>طريقة الحساب</th><th>تعديل</th><th>حذف</th></tr></thead>
+          <tbody id="globalWindowAddonsTable"></tbody>
+        </table>
+      </div>
       <div class="panel">
         <div class="topbar">
           <h2 class="section-title" style="margin:0"><i class="fas fa-box"></i> إضافة / تعديل منتج</h2>
@@ -4987,6 +5028,10 @@ body.theme-dark .img-uploading::before{
             </div>
             <div class="field"><label>سعر المتر</label><input type="text" inputmode="decimal" id="productPriceM2" placeholder="مثال: 49.50" oninput="autoSaveProductTemp()" /></div>
             <div class="field"><label>سعر الفتحة</label><input type="text" inputmode="decimal" id="productOpeningPrice" placeholder="مثال: 39.00" oninput="autoSaveProductTemp()" /></div>
+            <div class="field" style="grid-column:1/-1; margin-top:4px; padding:12px; border:1px dashed var(--accent-light); border-radius:12px;">
+              <label><i class="fas fa-plus-circle"></i> إضافات النوافذ العامة</label>
+              <div class="hint">تُدار الإضافات من قسم "إضافات النوافذ" في لوحة الأدمن وتظهر تلقائياً لكل منتجات النوافذ.</div>
+            </div>
           </div>
           <div class="field">
             <label>سعر المصنع (داخلي)</label>
@@ -5700,6 +5745,7 @@ async function loadSnapshotFromLocalFile(handle) {
   if (data.settings) settings = data.settings;
   if (data.products) products = data.products;
   if (data.meshes) meshes = data.meshes;
+  if (data.windowAddons) windowAddons = data.windowAddons;
   if (data.quotes) quotes = data.quotes;
   if (data.columnWidths) currentColumnWidths = { ...defaultColumnWidths, ...data.columnWidths };
 
@@ -5728,7 +5774,7 @@ async function writeSnapshotToLocalFile() {
       return;
     }
     const snapshot = {
-      settings, products, meshes, quotes,
+      settings, products, meshes, windowAddons, quotes,
       columnWidths: currentColumnWidths,
       savedAt: new Date().toISOString()
     };
@@ -5830,6 +5876,8 @@ let settings = getData("cg_settings", defaultSettings);
 let products = getData("cg_products", defaultProducts);
 let productCategories = getData("cg_product_categories", defaultProductCategories);
 let meshes = getData("cg_meshes", defaultMeshes);
+// إضافات النوافذ العامة: مصدر واحد لكل منتجات النوافذ، مع توافق تلقائي مع windowAddons القديمة داخل المنتجات.
+let windowAddons = normalizedWindowAddons(getData("cg_window_addons", []));
 let quotes = getData("cg_quotes", []);
 let builderItems = [];
 let editingImage = "";
@@ -7685,6 +7733,31 @@ async function adminNewRecoveryCode() {
 }
 
 
+// حماية موضع التمرير داخل لوحة الأدمن: إعادة الرسم الجزئي لا تعيد المستخدم إلى أعلى الصفحة.
+let _adminScrollSnapshot = null;
+function captureAdminInteraction(target) {
+  const admin = document.getElementById("adminWrap");
+  if (!admin || admin.style.display === "none" || !admin.contains(target)) return null;
+  if (!target.closest("button,select,input,textarea,label,[role=button]")) return null;
+  const active = document.activeElement;
+  return { x: window.scrollX, y: window.scrollY, id: active && active.id, target };
+}
+function restoreAdminInteraction(snapshot) {
+  if (!snapshot) return;
+  requestAnimationFrame(() => {
+    window.scrollTo({ left: snapshot.x, top: snapshot.y, behavior: "auto" });
+    if (snapshot.id) { const el = document.getElementById(snapshot.id); if (el && document.activeElement !== el) { try { el.focus({preventScroll:true}); } catch(e) { el.focus(); } } }
+  });
+}
+document.addEventListener("click", e => {
+  const snap = captureAdminInteraction(e.target);
+  if (snap) setTimeout(() => restoreAdminInteraction(snap), 80);
+}, true);
+document.addEventListener("change", e => {
+  const snap = captureAdminInteraction(e.target);
+  if (snap) setTimeout(() => restoreAdminInteraction(snap), 100);
+}, true);
+
 function showAdmin() {
   // الأكورديون: قسم واحد مفتوح — يُهيّأ مرة واحدة
   setTimeout(() => { try { initAdminAccordion(); } catch (e) { console.error("accordion:", e); } }, 80);
@@ -7735,6 +7808,7 @@ function loadAdmin() {
   const vp = document.getElementById("appVersionPill");
   if (vp) vp.textContent = "الإصدار " + APP_VERSION;
   renderMeshAdmin();
+  renderGlobalWindowAddonsAdmin();
   renderProductsAdmin();
   renderQuotesAdmin();
   resetProductForm();
@@ -7746,12 +7820,13 @@ document.getElementById("settingLogoInput").addEventListener("change", async fun
   const file = this.files[0];
   if (!file) return;
   try {
-    editingLogo = await saveImageWithFallback(file, "branding", 400, 0.75);
-    document.getElementById("settingLogoPreview").innerHTML = `<img src="${editingLogo}" style="width:100%;height:100%;object-fit:contain" onerror="handleImgError(this)">`;
+    // FIX: compress before storing, so the logo doesn't eat up the localStorage quota.
+    editingLogo = await compressImageFile(file, 400, 0.75);
+    document.getElementById("settingLogoPreview").innerHTML = `<img src="${editingLogo}" style="width:100%;height:100%;object-fit:contain">`;
     autoSaveSettings();
   } catch (err) {
-    alert("تعذرت معالجة صورة الشعار: " + (err.message || ""));
-  } finally { this.value = ""; }
+    alert("تعذرت معالجة صورة الشعار");
+  }
 });
 
 // خانة سعر شحن لكل فئة — والأبواب لها خانتان (ستاندر / بحساب المتر)
@@ -8377,9 +8452,7 @@ function refreshProductImageUi() {
   const hint = document.getElementById("productImageHint");
   if (!box) return;
   if (editingImage) {
-    const pending = isPendingRef(editingImage);
-    box.innerHTML = `<img src="${pending ? "" : editingImage}" ${pending ? `data-pending="${escapeAttr(editingImage)}"` : ""} onerror="handleImgError(this)" style="width:100%;height:100%;object-fit:contain">`;
-    try { hydratePendingImages(box); } catch (e) {}
+    box.innerHTML = `<img src="${editingImage}" style="width:100%;height:100%;object-fit:contain">`;
     if (btn) btn.style.display = "inline-flex";
     if (hint) hint.textContent = "اختر ملفاً لاستبدال الصورة، أو اتركه فارغاً للإبقاء عليها.";
   } else {
@@ -8387,6 +8460,78 @@ function refreshProductImageUi() {
     if (btn) btn.style.display = "none";
     if (hint) hint.textContent = "اتركه فارغاً للإبقاء على الصورة الحالية.";
   }
+}
+
+// إضافات النوافذ العامة مع توافق كامل مع الإضافات القديمة المحفوظة داخل المنتج.
+function normalizedWindowAddons(list) {
+  return (Array.isArray(list) ? list : []).map((a, i) => {
+    const rawMode = a && (a.mode || a.calculationMode);
+    const mode = rawMode === "flat_total" ? "flat_total" : "per_sqm";
+    const price = Number(a && (a.price ?? a.pricePerM2));
+    return { id: String(a && a.id || `wa_${i + 1}_${uid()}`), name: String(a && (a.name ?? a.label) || "").trim(), price: Number.isFinite(price) && price >= 0 ? price : 0, mode };
+  }).filter(a => a.name);
+}
+function addonModeLabel(mode) { return mode === "flat_total" ? "إضافة ثابتة للإجمالي" : "إضافة للمتر المربع"; }
+function renderGlobalWindowAddonsAdmin() {
+  const tbody = document.getElementById("globalWindowAddonsTable");
+  if (!tbody) return;
+  tbody.innerHTML = windowAddons.length ? windowAddons.map(a => {
+    const x = normalizedWindowAddons([a])[0];
+    return `<tr><td>${escapeAttr(x.name)}</td><td><bdi dir="ltr">${money(x.price)}</bdi></td><td>${addonModeLabel(x.mode)}</td><td><button class="btn btn-secondary" onclick="editGlobalWindowAddon('${escapeJs(x.id)}')">تعديل</button></td><td><button class="btn btn-danger" onclick="deleteGlobalWindowAddon('${escapeJs(x.id)}')">حذف</button></td></tr>`;
+  }).join("") : `<tr><td colspan="5" style="text-align:center;padding:18px;color:var(--muted)">لا توجد إضافات نوافذ عامة بعد.</td></tr>`;
+}
+function resetGlobalWindowAddonForm() {
+  const id=document.getElementById("windowAddonEditId"), n=document.getElementById("globalWindowAddonName"), p=document.getElementById("globalWindowAddonPrice"), m=document.getElementById("globalWindowAddonMode");
+  if(id) id.value=""; if(n) n.value=""; if(p) p.value=""; if(m) m.value="per_sqm";
+}
+function saveGlobalWindowAddon() {
+  const id=document.getElementById("windowAddonEditId")?.value || "";
+  const name=(document.getElementById("globalWindowAddonName")?.value || "").trim();
+  const priceRaw=document.getElementById("globalWindowAddonPrice")?.value || "";
+  const price=Number(priceRaw);
+  const mode=document.getElementById("globalWindowAddonMode")?.value === "flat_total" ? "flat_total" : "per_sqm";
+  if(!name){ alert("أدخل اسم الإضافة"); return; }
+  if(!Number.isFinite(price) || price < 0){ alert("أدخل سعراً رقمياً صحيحاً غير سالب"); return; }
+  const item={id:id || `wa_${uid()}`, name, price, mode};
+  const idx=windowAddons.findIndex(a=>String(a.id)===String(item.id));
+  if(idx>=0) windowAddons[idx]=item; else windowAddons.push(item);
+  windowAddons=normalizedWindowAddons(windowAddons);
+  setData("cg_window_addons", windowAddons);
+  resetGlobalWindowAddonForm(); renderGlobalWindowAddonsAdmin(); renderAllRows();
+}
+function editGlobalWindowAddon(id) {
+  const a=normalizedWindowAddons(windowAddons).find(x=>String(x.id)===String(id)); if(!a) return;
+  document.getElementById("windowAddonEditId").value=a.id; document.getElementById("globalWindowAddonName").value=a.name; document.getElementById("globalWindowAddonPrice").value=a.price; document.getElementById("globalWindowAddonMode").value=a.mode;
+  document.getElementById("windowAddonsAdminPanel")?.scrollIntoView({behavior:"smooth",block:"center"});
+}
+function deleteGlobalWindowAddon(id) {
+  const a=windowAddons.find(x=>String(x.id)===String(id)); if(!a) return;
+  if(!confirm(`حذف إضافة النافذة "${a.name}"؟ ستبقى الاختيارات القديمة محفوظة دون تأثير على السجلات السابقة.`)) return;
+  windowAddons=windowAddons.filter(x=>String(x.id)!==String(id)); setData("cg_window_addons",windowAddons); resetGlobalWindowAddonForm(); renderGlobalWindowAddonsAdmin(); renderAllRows();
+}
+function getWindowAddons(product) {
+  if (!product || product.category !== "normal") return [];
+  const all=[]; const seen=new Set();
+  normalizedWindowAddons(windowAddons).concat(normalizedWindowAddons(product.windowAddons || product.addons || [])).forEach(a=>{ if(!seen.has(String(a.id))){seen.add(String(a.id)); all.push(a);} });
+  return all;
+}
+function selectedWindowAddons(row, product) {
+  const ids=new Set(Array.isArray(row && row.selectedWindowAddonIds) ? row.selectedWindowAddonIds.map(String) : []);
+  return getWindowAddons(product).filter(a=>ids.has(String(a.id)));
+}
+function selectedWindowAddonsTotal(row, product, mode) {
+  return selectedWindowAddons(row, product).filter(a=>!mode || a.mode===mode).reduce((sum,a)=>sum+(Number(a.price)||0),0);
+}
+function selectedWindowAddonsText(row, product) {
+  return selectedWindowAddons(row, product).map(a=>`${a.name} (+${money(a.price)} ${a.mode === "flat_total" ? "إجمالي" : "/م²"})`).join("، ");
+}
+function windowAddonsPicker(row, product) {
+  const addons=getWindowAddons(product); if(!addons.length) return `<div class="hint">لا توجد إضافات عامة معرفة من لوحة الأدمن.</div>`;
+  const selected=new Set((row.selectedWindowAddonIds||[]).map(String));
+  return `<div class="window-addons-picker" style="display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">${addons.map(a=>`<label style="display:flex;gap:7px;align-items:center;padding:7px 9px;border:1px solid var(--border);border-radius:9px;cursor:pointer;"><input type="checkbox" ${selected.has(String(a.id))?"checked":""} onchange="toggleWindowAddon(${row.id}, '${escapeJs(a.id)}', this.checked)"><span>${escapeAttr(a.name)} <bdi dir="ltr">(+${money(a.price)} ${a.mode === "flat_total" ? "إجمالي" : "/م²"})</bdi></span></label>`).join("")}</div>`;
+}
+function toggleWindowAddon(rowId, addonId, checked) {
+  const row=builderItems.find(r=>r.id===rowId); if(!row) return; const ids=new Set(Array.isArray(row.selectedWindowAddonIds)?row.selectedWindowAddonIds.map(String):[]); if(checked) ids.add(String(addonId)); else ids.delete(String(addonId)); row.selectedWindowAddonIds=[...ids]; saveCurrentStateToLocalStorage(); renderAllRows();
 }
 
 // الحذف الصريح: يميّزه النظام عن "لم أرفع صورة" حتى لا تعود الصورة القديمة عند الحفظ.
@@ -8439,13 +8584,15 @@ document.getElementById("productImageInput").addEventListener("change", async fu
   const file = this.files[0];
   if (!file) return;
   try {
-    editingImage = await saveImageWithFallback(file, "products", 700, 0.72);
+    // FIX: compress before storing — product photos are reused across every quote line
+    // that uses this product, so keeping them small matters even more than for one-off images.
+    editingImage = await compressImageFile(file, 700, 0.72);
     productImageCleared = false;
     refreshProductImageUi();
     autoSaveProductTemp();
   } catch (err) {
-    alert("تعذرت معالجة صورة المنتج: " + (err.message || ""));
-  } finally { this.value = ""; }
+    alert("تعذرت معالجة صورة المنتج");
+  }
 });
 
 function saveProduct() {
@@ -8496,6 +8643,8 @@ function saveProduct() {
   }
 
   const existingIndex = products.findIndex(p => p.id === payload.id);
+  // لا نحذف إضافات المنتجات القديمة عند تعديلها؛ تبقى قابلة للاستخدام كترحيل متوافق.
+  if (existingIndex >= 0 && Array.isArray(products[existingIndex].windowAddons)) payload.windowAddons = products[existingIndex].windowAddons;
   if (existingIndex >= 0) {
     // لم يرفع صورة جديدة ولم يضغط حذف → تبقى الصورة الحالية كما هي.
     if (!payload.image && !productImageCleared) payload.image = products[existingIndex].image || "";
@@ -10919,6 +11068,7 @@ function addItemRow(data = null) {
     height: data?.height || "",
     qty: data?.qty || 1,
     openings,
+    selectedWindowAddonIds: Array.isArray(data?.selectedWindowAddonIds) ? [...data.selectedWindowAddonIds] : [],
     note: data?.note || "",
     slidingMeshKey: data?.slidingMeshKey || "none",
     rowImage: data?.rowImage || "",
@@ -10967,6 +11117,7 @@ function updateRowField(id, field, value) {
 
   if (field === "productId") {
     row.productId = value;
+    row.selectedWindowAddonIds = [];
     const product = getProductById(value);
     if (product && product.category !== "normal") {
       row.openings = [];
@@ -10995,6 +11146,8 @@ function updateRowField(id, field, value) {
     row.qty = parseInt(value, 10) || 1;
   } else if (field === "slidingMeshKey") {
     row.slidingMeshKey = value;
+  } else if (field === "selectedWindowAddonIds") {
+    row.selectedWindowAddonIds = Array.isArray(value) ? [...value] : [];
   } else if (field === "wallH") {
     row.wallH = value;
   } else if (field === "doorCasingLength") {
@@ -11355,22 +11508,23 @@ function calcItem(row) {
     return { baseArea: pricingArea, finalArea, linePrice, total, note, description: product.description || "", product };
   }
 
+  // معادلة النوافذ العادية الجديدة فقط:
+  // المساحة × (سعر المتر الأساسي + إضافات المتر المختارة)
+  // + (إجمالي الحركات × سعر الفتحة). لا نضيف مساحة اصطناعية للحركات.
   let totalMoves = 0;
   let totalMeshPrice = 0;
   openings.forEach(op => {
-    totalMoves += op.moves || 0;
+    totalMoves += Number(op.moves) || 0;
+    // الشبك اختيار قديم محفوظ لكل فتحة؛ نبقي تكلفته مستقلة حتى لا تتغير
+    // الكوتيشنات القديمة، بينما الإضافات الجديدة تُحسب كسعر للمتر المربع.
     totalMeshPrice += getMeshPrice(op.meshKey || "none");
   });
-
-  // فصل مقصود بين مساحتين:
-  //   pricingArea  = المساحة + إضافة الحركات (0.6 لكل حركة) → تُحسب عليها الأسعار
-  //   finalArea    = المساحة الفعلية بلا الإضافة           → تُعرض في الكوتيشن
-  // الإضافة تكلفة تصنيع داخلية، وإظهارها كان يربك العميل لأنها لا تطابق مقاسه.
-  const pricingArea = roundAreaUp(baseArea + (totalMoves * 0.6));
-  finalArea = roundAreaUp(baseArea);
-
-  const openingCost = openings.length * Number(product.openingPrice);
-  linePrice = ceilMoney((pricingArea * Number(product.pricePerM2)) + openingCost + totalMeshPrice);
+  const addonPricePerM2 = selectedWindowAddonsTotal(row, product, "per_sqm");
+  const flatAddonsTotal = selectedWindowAddonsTotal(row, product, "flat_total");
+  const totalPricePerM2 = Number(product.pricePerM2) + addonPricePerM2;
+  finalArea = baseArea;
+  const openingCost = totalMoves * Number(product.openingPrice);
+  linePrice = ceilMoney((baseArea * totalPricePerM2) + openingCost + totalMeshPrice + flatAddonsTotal);
 
   // الملاحظات المولَّدة تلقائياً تُعاد صياغتها بالصيغة الجديدة.
   // بدون هذا، أي صف حُفظ بالصيغة القديمة ("Opening 1: / 1 move(s)") يبقى عليها
@@ -11627,7 +11781,19 @@ async function addDoorOpening(input) {
   if (!files.length) return;
   for (const file of files) {
     try {
-      const img = await saveImageWithFallback(file, "products", 400, 0.75);
+      // نرفعها للتخزين السحابي إن أمكن — الرابط بدل base64
+      let img;
+      if (typeof cloudReady === "function" && cloudReady()) {
+        try {
+          const up = await uploadImageToStorage(file, "products");
+          img = up.url;
+        } catch (e) {
+          console.warn("تعذّر رفع صورة المنتج — حُفظت محلياً:", e);
+          img = await compressImageFile(file, 400, 0.75);
+        }
+      } else {
+        img = await compressImageFile(file, 400, 0.75);
+      }
       const label = (file.name || "").replace(/\.[^.]+$/, "").slice(0, 30) || `اتجاه ${doorOpenings.length + 1}`;
       doorOpenings.push({ id: "do_" + uid(), label, image: img });
     } catch (e) {
@@ -11990,6 +12156,14 @@ function renderAllRows() {
           </select>
         </div>
       `;
+      if (getWindowAddons(product).length) {
+        dynamicFields += `
+          <div class="field" style="grid-column:1/-1">
+            <label><i class="fas fa-plus-circle"></i> إضافات النافذة</label>
+            ${windowAddonsPicker(row, product)}
+          </div>
+        `;
+      }
 
       for (let j = 0; j < openingsCount; j++) {
         const op = row.openings[j] || { moves: 1, meshKey: "none" };
@@ -12817,9 +12991,13 @@ function buildRowsDataFromBuilder() {
         : `<div class="style-placeholder">${calc.product?.code || ""}</div>`,
       price: money(calc.linePrice),
       total: money(calc.total),
-      note: calc.note || "",
+      note: [selectedWindowAddonsText(row, calc.product) ? `WINDOW ADDONS: ${selectedWindowAddonsText(row, calc.product)}` : "", calc.note || ""].filter(Boolean).join("\n"),
       description: calc.description || "",
       productId: row.productId,
+      // لقطة مستقلة للمنتج تحفظ الكوتيشن حتى لو عُدّل المنتج أو حُذف من الكتالوج لاحقاً.
+      productSnapshot: calc.product ? JSON.parse(JSON.stringify(calc.product)) : null,
+      selectedWindowAddonIds: Array.isArray(row.selectedWindowAddonIds) ? [...row.selectedWindowAddonIds] : [],
+      windowAddonsText: selectedWindowAddonsText(row, calc.product),
       styleRowSpan: 1,
       descRowSpan: 1,
       styleHidden: false,
@@ -13136,7 +13314,9 @@ function saveCurrentQuote() {
       logo: settings.logo || ""
     },
     // كل بند يحمل معرّفاً فريداً — يمنع تصادم البنود بين الموظفين المتزامنين
-    rows: rows.map(r => ({ ...r, id: r.id || newUuid() })),
+    rows: rows.map(r => ({ ...r, id: r.id || newUuid(), productSnapshot: productSnapshotForQuoteRow(r) })),
+    // rawItems كامل للتحرير اللاحق، ولا يعتمد على بقاء المنتج في الكتالوج.
+    rawItems: builderItems.map((r, i) => ({ ...r, productSnapshot: rows[i]?.productSnapshot || productSnapshotForQuoteRow(r), openings: JSON.parse(JSON.stringify(r.openings || [])) })),
     columnWidths: { ...currentColumnWidths }
   };
 
@@ -13278,6 +13458,43 @@ function freeLocalSpaceForQuotes() {
   }
 }
 
+// يعيد مادة المنتج المحفوظة داخل الكوتيشن إلى جلسة التحرير عند غيابه أو تغيّره في الكتالوج.
+function materializeQuoteProducts(rows) {
+  const map = new Map();
+  const list = Array.isArray(rows) ? rows : [];
+  list.forEach((r, i) => {
+    const snap = r && r.productSnapshot;
+    if (!snap || snap.id === undefined || snap.id === null) return;
+    // نستخدم نسخة مؤقتة بمعرّف مستقل: لا نلوّث كتالوج المنتجات ولا نستخدم نسخة معدّلة حديثاً.
+    const embedded = JSON.parse(JSON.stringify(snap));
+    const embeddedId = `quote_embedded_${String(snap.id)}_${i}_${uid()}`;
+    embedded.id = embeddedId;
+    embedded._embeddedQuoteProduct = true;
+    products.push(embedded);
+    map.set(i, embeddedId);
+  });
+  return map;
+}
+function builderItemsFromQuoteRows(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const embeddedIds = materializeQuoteProducts(list);
+  return list.map((r, i) => ({
+    id: r.id || uid(),
+    productId: embeddedIds.get(i) || (r.productId ?? r.productSnapshot?.id ?? activeProducts()[0]?.id ?? null),
+    width: r.width ?? r.w ?? "", height: r.height ?? r.h ?? "", qty: parseInt(r.qty ?? r.q) || 1,
+    openings: Array.isArray(r.openings) ? JSON.parse(JSON.stringify(r.openings)) : [],
+    selectedWindowAddonIds: Array.isArray(r.selectedWindowAddonIds) ? [...r.selectedWindowAddonIds] : [],
+    note: r.note || "", slidingMeshKey: r.slidingMeshKey || "none", rowImage: r.customImage || r.rowImage || "",
+    wallH: r.wallH || "", doorCasingLength: r.doorCasingLength || "", doorOpen: r.doorOpen || "NO OPEN",
+    doorOpeningId: r.doorOpeningId || "", doorAddonIds: Array.isArray(r.doorAddonIds) ? [...r.doorAddonIds] : [], _placeholder: false
+  }));
+}
+function productSnapshotForQuoteRow(r) {
+  if (r && r.productSnapshot) return r.productSnapshot;
+  const p = r && getProductById(r.productId);
+  return p ? JSON.parse(JSON.stringify(p)) : null;
+}
+
 async function openSavedQuote(id, fullPage = true) {
   // كوتيشن خُفِّف محلياً: نجلب نسخته الكاملة من السحابة قبل عرضه
   try {
@@ -13323,6 +13540,14 @@ async function openSavedQuote(id, fullPage = true) {
     logo.style.display = "none";
   }
 
+  // إعادة الصفوف إلى الباني قبل العرض، حتى يصبح الكوتيشن المحفوظ قابلاً للتحرير الكامل.
+  builderItems = Array.isArray(q.rawItems) && q.rawItems.length
+    ? builderItemsFromQuoteRows(q.rawItems)
+    : builderItemsFromQuoteRows(q.rows || []);
+  document.getElementById("customerName").value = q.customer?.name || "";
+  document.getElementById("customerPhone").value = q.customer?.phone || "";
+  document.getElementById("customerLocation").value = q.customer?.location || "";
+  document.getElementById("customerNotes").value = q.customer?.notes || "";
   renderQuoteRows(q.rows || []);
   document.getElementById("grandTotalBox").textContent = q.grandTotal || "0";
   
@@ -13351,8 +13576,9 @@ async function openSavedQuote(id, fullPage = true) {
     quoteNo: q.quoteNo,
     customer: q.customer,
     createdAt: q.createdAt,
-    rawItems: [],
+    rawItems: builderItems,
     rowsData: q.rows,
+    loadedAt: new Date().toISOString(),
     discount: discountValue
   });
 
@@ -13473,40 +13699,12 @@ function showQuotePicker() {
 function addItemsFromQuote(quoteId) {
   const q = quotes.find(x => x.id === quoteId);
   if (!q || !q.rows) return;
-
-  q.rows.forEach(r => {
-    let productId = null;
-    const productCodeMatch = (r.styleHtml || "").match(/style-placeholder">([^<]+)/);
-    if (productCodeMatch) {
-      const code = productCodeMatch[1];
-      const prod = products.find(p => p.code === code);
-      if (prod) productId = prod.id;
-    }
-
-    if (!productId) {
-      const prod = products.find(p => (r.description || "").includes((p.description || "").split('\n')[0]));
-      if (prod) productId = prod.id;
-    }
-
-    if (!productId) productId = activeProducts()[0]?.id;
-
-    builderItems.push({
-      id: uid(),
-      productId: productId,
-      width: r.width || r.w || "",
-      height: r.height || r.h || "",
-      qty: parseInt(r.qty || r.q) || 1,
-      openings: [],
-      note: r.note || "",
-      slidingMeshKey: "none"
-    });
-  });
-
+  const imported = Array.isArray(q.rawItems) && q.rawItems.length ? q.rawItems : q.rows;
+  builderItems.push(...builderItemsFromQuoteRows(imported));
   closeModal();
   renderAllRows();
   saveCurrentStateToLocalStorage();
 }
-
 function closeModal() {
   document.getElementById("customerPickerModal").style.display = 'none';
   document.getElementById("quotePickerModal").style.display = 'none';
@@ -13515,7 +13713,7 @@ function closeModal() {
 // ميزة "استيراد PDF" أُزيلت بناءً على طلب المستخدم (مع مكتبة pdf.js).
 
 function exportAllData() {
-  const allData = { settings, products, meshes, quotes, columnWidths: currentColumnWidths };
+  const allData = { settings, products, meshes, windowAddons, quotes, columnWidths: currentColumnWidths };
   const dataStr = JSON.stringify(allData, null, 2);
   const blob = new Blob([dataStr], {type: "application/json"});
   const url = URL.createObjectURL(blob);
@@ -13541,6 +13739,7 @@ function importAllData() {
         if(imported.settings) { settings = imported.settings; setData("cg_settings", settings); }
         if(imported.products) { products = imported.products; setData("cg_products", products); }
         if(imported.meshes) { meshes = imported.meshes; setData("cg_meshes", meshes); }
+        if(imported.windowAddons) { windowAddons = imported.windowAddons; setData("cg_window_addons", windowAddons); }
         if(imported.quotes) { quotes = imported.quotes; setData("cg_quotes", quotes); }
         if(imported.columnWidths) {
           currentColumnWidths = { ...defaultColumnWidths, ...imported.columnWidths };
@@ -15499,7 +15698,6 @@ function setSyncState(state, detail) {
   const map = {
     idle:    ["", "", "none"],
     local:   ["", "", "none"],
-    offline: ["fa-wifi", "غير متصل — التغييرات محفوظة محلياً", "flex"],
     pending: ["fa-clock", "تغييرات غير محفوظة", "flex"],
     saving:  ["fa-rotate", "جارِ الحفظ...", "flex"],
     saved:   ["fa-cloud-arrow-up", "تم الحفظ أونلاين", "flex"],
@@ -15606,17 +15804,13 @@ async function flushCloudSync() {
     // نُعيد المفاتيح الفاشلة للطابور لمحاولة لاحقة، وننبّه بوضوح
     if (failed.length && !error) {
       failed.forEach(f => syncQueue.add(f.key));
-      persistSyncQueue();
       const tooBig = failed.some(f => /payload|too large|413|size/i.test(f.msg));
-      setSyncState("error", tooBig ? "تعذّر الحفظ — الحمولة كبيرة" : "تعذّر الحفظ — ستُعاد المحاولة");
+      setSyncState("error");
       if (typeof showToast === "function") {
         showToast(tooBig
           ? `تعذّر رفع ${failed.length} عنصر — الحجم كبير. اضغط "تحرير مساحة" في لوحة السحابة`
           : `تعذّر رفع ${failed.length} عنصر — سيُعاد تلقائياً`, "warn");
       }
-      clearTimeout(syncTimer);
-      if (cloudReady()) syncTimer = setTimeout(flushCloudSync, 10000);
-      return;
     }
 
     // لو رفضت RLS الكتابة لمساحة الشركة، نُعيدها لمساحة المستخدم بدل فقدان عمله.
@@ -15646,23 +15840,12 @@ async function flushCloudSync() {
       }
     }
     if (error) throw error;
-    persistSyncQueue();
-    if (syncQueue.size) {
-      setSyncState("pending");
-      clearTimeout(syncTimer);
-      syncTimer = setTimeout(flushCloudSync, 0);
-    } else {
-      try { localStorage.removeItem("cg_sync_pending"); } catch (e) {}
-      setSyncState("saved");
-      setTimeout(() => { if (syncState === "saved") setSyncState("idle"); }, 2500);
-    }
+    setSyncState("saved");
+    setTimeout(() => { if (syncState === "saved") setSyncState("idle"); }, 2500);
   } catch (err) {
     keys.forEach(k => syncQueue.add(k));   // أعدها للطابور — لا نفقد تغييراً
-    persistSyncQueue();
     setSyncState("error", cloudErr(err));
     console.error("فشل الحفظ السحابي:", err);
-    clearTimeout(syncTimer);
-    if (cloudReady()) syncTimer = setTimeout(flushCloudSync, 10000);
   }
 }
 
@@ -15895,6 +16078,7 @@ function reloadStateFromKey(key) {
     cg_products:            () => { products = getData("cg_products", products); },
     cg_product_categories:  () => { productCategories = getData("cg_product_categories", productCategories); },
     cg_meshes:              () => { meshes = getData("cg_meshes", meshes); },
+    cg_window_addons:       () => { windowAddons = getData("cg_window_addons", windowAddons); },
     cg_settings:            () => { settings = getData("cg_settings", settings); },
     cg_quotes:              () => { quotes = getData("cg_quotes", quotes); },
     cg_drafts:              () => { drafts = getData("cg_drafts", drafts); },
@@ -15934,6 +16118,7 @@ function refreshOpenView() {
     const adminWrap = document.getElementById("adminWrap");
     if (adminWrap && adminWrap.style.display !== "none") {
       if (typeof renderProductsAdmin === "function") renderProductsAdmin();
+      if (typeof renderGlobalWindowAddonsAdmin === "function") renderGlobalWindowAddonsAdmin();
       if (typeof finUnlocked !== "undefined" && finUnlocked && typeof renderFinance === "function") renderFinance();
     }
   } catch (e) {
@@ -15946,7 +16131,7 @@ function showRemoteChangeToast(key) {
     cg_products: "المنتجات", cg_quotes: "الكوتيشنات", cg_price_list: "قائمة الأسعار",
     cg_fin_tx: "الحركات المالية", cg_fin_orders: "الطلبيات", cg_drafts: "الأعمال",
     cg_final_quotes: "الكوتيشنات النهائية", cg_customer_files: "ملفات العملاء",
-    cg_settings: "الإعدادات", cg_meshes: "الشبك", cg_door_addons: "إضافات الأبواب"
+    cg_settings: "الإعدادات", cg_meshes: "الشبك", cg_window_addons: "إضافات النوافذ", cg_door_addons: "إضافات الأبواب"
   };
   const label = names[key] || "البيانات";
   if (typeof showToast === "function") showToast(`تحديث من زميل: ${label}`, "info");
@@ -17757,25 +17942,6 @@ function isStorageUrl(v) {
   return typeof v === "string" && /^https?:\/\//i.test(v);
 }
 
-// الصور الجديدة: رابط عام دائم عند نجاح الرفع، ومرجع IndexedDB إذا تعذّر الاتصال.
-// لا تُكتب بيانات الصورة الكبيرة في localStorage مطلقاً.
-async function saveImageWithFallback(file, folder, maxWidth, quality) {
-  if (cloudReady()) {
-    try {
-      const uploaded = await uploadImageToStorage(file, folder);
-      if (uploaded && isStorageUrl(uploaded.url)) return uploaded.url;
-      throw new Error("لم يُرجع التخزين رابطاً عاماً صالحاً.");
-    } catch (err) {
-      console.warn("تعذّر رفع الصورة؛ ستُحفظ مؤقتاً محلياً:", err);
-    }
-  }
-  const dataUrl = await compressImageFile(file, maxWidth, quality);
-  const pendingRef = await stashPendingImage(dataUrl);
-  if (typeof showToast === "function")
-    showToast("حُفظت الصورة محلياً وستُرفع تلقائياً عند عودة الاتصال", "warn");
-  return pendingRef;
-}
-
 
 // =====================================================================================
 // ترحيل الصور القديمة (base64) إلى التخزين السحابي
@@ -18064,17 +18230,12 @@ async function flushPendingImages(silent) {
         }
       };
       (quotes || []).forEach(swap);
-      let currentState = null;
-      try { currentState = getData("cg_current_state", {}); swap(currentState); } catch (e) {}
+      try { swap(getData("cg_current_state", {})); } catch (e) {}
       (products || []).forEach(swap);
-      try { swap(settings); } catch (e) {}
-      try { swap(doorOpenings); } catch (e) {}
+
       if (replaced) {
         setData("cg_quotes", quotes);
         setData("cg_products", products);
-        if (currentState) setData("cg_current_state", currentState);
-        if (settings) setData("cg_settings", settings);
-        if (Array.isArray(doorOpenings)) setData("cg_door_openings", doorOpenings);
       }
       await pendingImgDelete(id);
       sent++;
@@ -18114,11 +18275,10 @@ function handleImgError(img) {
 // يملأ الصور المعلّقة من IndexedDB بعد الرسم
 async function hydratePendingImages(root) {
   const scope = root || document;
-  const imgs = Array.from(scope.querySelectorAll('img[data-pending], img[src^="pending:"]'));
+  const imgs = Array.from(scope.querySelectorAll("img[data-pending]"));
   for (const im of imgs) {
     try {
-      const pendingRef = im.dataset.pending || im.getAttribute("src");
-      const src = await pendingImgGet(pendingRef);
+      const src = await pendingImgGet(im.dataset.pending);
       if (src) { im.src = src; im.removeAttribute("data-pending"); }
       else handleImgError(im);
     } catch (e) { handleImgError(im); }
@@ -18128,7 +18288,6 @@ async function hydratePendingImages(root) {
 // يتأكد من تحميل كل الصور قبل الطباعة أو PDF — يمنع المربعات الفارغة
 async function waitForImages(root, timeoutMs) {
   const scope = root || document;
-  try { await hydratePendingImages(scope); } catch (e) {}
   const imgs = Array.from(scope.querySelectorAll("img"));
   const limit = timeoutMs || 4000;
   await Promise.all(imgs.map(im => {

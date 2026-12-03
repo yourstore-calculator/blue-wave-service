@@ -5380,7 +5380,7 @@ const _memStore = new Map();
 // but it stops the password from being trivially visible via "View Source".
 // بصمة الإصدار — اطبع APP_VERSION في Console لمعرفة النسخة المنشورة بدقة.
 // تُحدَّث مع كل تسليم، وتظهر أيضاً في لوحة الأدمن.
-const APP_VERSION = "2026.10.10";
+const APP_VERSION = "2026.12.02-image-persistence";
 const APP_FEATURES = [
   "guest-readonly-pricelist",   // قائمة الأسعار للقراءة فقط للزائر
   "auth-cfg-hidden",            // إعدادات الاتصال مخفية عن الزوار
@@ -8446,20 +8446,38 @@ function updateProfitPreview() {
   }
 }
 
-function refreshProductImageUi() {
+async function refreshProductImageUi() {
   const box = document.getElementById("productImagePreview");
   const btn = document.getElementById("removeProductImageBtn");
   const hint = document.getElementById("productImageHint");
   if (!box) return;
-  if (editingImage) {
-    box.innerHTML = `<img src="${editingImage}" style="width:100%;height:100%;object-fit:contain">`;
+  const value = editingImage;
+  if (value) {
+    const src = await resolveImageSrc(value);
+    // لا تسمح لاستجابة قديمة من IndexedDB بالكتابة فوق صورة أحدث اختارها المستخدم.
+    if (editingImage !== value) return;
+    box.innerHTML = src
+      ? `<img src="${escapeAttr(src)}" style="width:100%;height:100%;object-fit:contain" onerror="handleImgError(this)">`
+      : `<div class="img-pending-badge"><i class="fas fa-cloud-arrow-up"></i> صورة محفوظة محلياً بانتظار الرفع</div>`;
     if (btn) btn.style.display = "inline-flex";
-    if (hint) hint.textContent = "اختر ملفاً لاستبدال الصورة، أو اتركه فارغاً للإبقاء عليها.";
+    if (hint) hint.textContent = isPendingRef(value)
+      ? "الصورة محفوظة محلياً بأمان، وستُرفع للسحابة تلقائياً عند توفر الاتصال."
+      : "اختر ملفاً لاستبدال الصورة، أو اتركه فارغاً للإبقاء عليها.";
   } else {
     box.innerHTML = "لا توجد صورة";
     if (btn) btn.style.display = "none";
     if (hint) hint.textContent = "اتركه فارغاً للإبقاء على الصورة الحالية.";
   }
+}
+
+// يحول Base64 القديم أو الجديد إلى مرجع IndexedDB خفيف قبل أي حفظ.
+// الروابط السحابية والمراجع المعلقة تمر كما هي، فلا تتكرر السجلات ولا تضيع الصور.
+async function ensureProductImageRef(value) {
+  if (!value || isPendingRef(value) || isStorageUrl(value)) return value || "";
+  if (typeof value === "string" && value.startsWith("data:image")) {
+    return await stashPendingImage(value);
+  }
+  return value;
 }
 
 // إضافات النوافذ العامة مع توافق كامل مع الإضافات القديمة المحفوظة داخل المنتج.
@@ -8584,19 +8602,24 @@ document.getElementById("productImageInput").addEventListener("change", async fu
   const file = this.files[0];
   if (!file) return;
   try {
-    // FIX: compress before storing — product photos are reused across every quote line
-    // that uses this product, so keeping them small matters even more than for one-off images.
-    editingImage = await compressImageFile(file, 700, 0.72);
+    // نضغط ثم نضع الصورة في IndexedDB فوراً؛ لا تبقى Base64 في localStorage أو مسودة مؤقتة.
+    const dataUrl = await compressImageFile(file, 700, 0.72);
+    const ref = await stashPendingImage(dataUrl);
+    editingImage = ref;
     productImageCleared = false;
-    refreshProductImageUi();
+    await refreshProductImageUi();
     autoSaveProductTemp();
+    if (cloudReady()) flushPendingImages(true);
   } catch (err) {
+    console.error("تعذرت معالجة صورة المنتج:", err);
     alert("تعذرت معالجة صورة المنتج");
   }
 });
 
-function saveProduct() {
+async function saveProduct() {
   const editId = document.getElementById("productEditId").value;
+  // حوّل أي Base64 قديم موجود في منتج/مسودة إلى مرجع آمن قبل بناء الحمولة.
+  const imageRef = await ensureProductImageRef(editingImage);
   const payload = {
     id: editId ? Number(editId) : uid(),
     code: document.getElementById("productCode").value.trim(),
@@ -8607,7 +8630,7 @@ function saveProduct() {
     pricePerM2: parseNumber(document.getElementById("productPriceM2").value),
     openingPrice: parseNumber(document.getElementById("productOpeningPrice").value),
     description: document.getElementById("productDescription").value.trim(),
-    image: editingImage || "",
+    image: imageRef || "",
     doorCalcType: document.getElementById("doorCalcType").value,
     doorStandardWidth: parseNumber(document.getElementById("doorStandardWidth").value),
     doorStandardHeight: parseNumber(document.getElementById("doorStandardHeight").value),
@@ -8654,6 +8677,8 @@ function saveProduct() {
   }
 
   setData("cg_products", products);
+  // إن وُجد اتصال، ارفع الصور المعلقة فوراً؛ وإلا يبقى المرجع قابلاً للاستعادة بعد إعادة التحميل.
+  if (cloudReady()) flushPendingImages(true);
   adminActiveCategory = payload.productCategoryId;   // أظهر التبويب الذي حُفظ فيه المنتج
   renderAdminCategoryTabs();
   renderProductsAdmin();
@@ -10699,6 +10724,18 @@ function editProduct(id) {
   editingImage = p.image || "";
   productImageCleared = false;
   refreshProductImageUi();
+  // توافق مع المنتجات القديمة التي ما زالت تحمل Base64: انقلها إلى IndexedDB
+  // قبل الحفظ التالي، من دون انتظار المستخدم لإعادة رفع الصورة.
+  if (editingImage && String(editingImage).startsWith("data:image")) {
+    const oldImage = editingImage;
+    ensureProductImageRef(oldImage).then(ref => {
+      if (editingImage === oldImage) {
+        editingImage = ref;
+        refreshProductImageUi();
+        autoSaveProductTemp();
+      }
+    }).catch(err => console.warn("تعذر نقل صورة المنتج القديمة:", err));
+  }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 

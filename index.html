@@ -7835,7 +7835,7 @@ document.getElementById("settingLogoInput").addEventListener("change", async fun
     document.getElementById("settingLogoPreview").innerHTML = `<img src="" data-pending="${escapeAttr(editingLogo)}" style="width:100%;height:100%;object-fit:contain" onerror="handleImgError(this)">`;
     hydratePendingImages(document.getElementById("settingLogoPreview"));
     autoSaveSettings();
-    if (cloudReady()) flushPendingImages(true);
+    flushPendingImages(true);
   } catch (err) {
     alert("تعذرت معالجة صورة الشعار");
   }
@@ -8621,7 +8621,7 @@ document.getElementById("productImageInput").addEventListener("change", async fu
     productImageCleared = false;
     await refreshProductImageUi();
     autoSaveProductTemp();
-    if (cloudReady()) flushPendingImages(true);
+    flushPendingImages(true);
   } catch (err) {
     console.error("تعذرت معالجة صورة المنتج:", err);
     alert("تعذرت معالجة صورة المنتج");
@@ -8690,7 +8690,7 @@ async function saveProduct() {
 
   setData("cg_products", products);
   // إن وُجد اتصال، انتظر نتيجة رفع الصورة حتى لا نعرض نجاحاً سحابياً زائفاً.
-  const imageUploadResult = cloudReady() ? await flushPendingImages(true) : null;
+  const imageUploadResult = await flushPendingImages(true);
   adminActiveCategory = payload.productCategoryId;   // أظهر التبويب الذي حُفظ فيه المنتج
   renderAdminCategoryTabs();
   renderProductsAdmin();
@@ -8698,6 +8698,7 @@ async function saveProduct() {
   resetProductForm();
   if (typeof showToast === "function") {
     if (imageUploadResult && imageUploadResult.failed) showToast("تم حفظ المنتج محلياً، لكن تعذّر رفع الصورة للسحابة — ستُعاد المحاولة تلقائياً.", "warn");
+    else if (imageUploadResult && imageUploadResult.skipped) showToast("تم حفظ المنتج محلياً بأمان — سجّل الدخول لرفع الصورة للسحابة.", "warn");
     else if (imageUploadResult && imageUploadResult.sent) showToast("تم حفظ المنتج ورفع الصورة للسحابة", "ok");
     else showToast("تم حفظ المنتج", "ok");
   } else alert("تم حفظ المنتج");
@@ -17953,11 +17954,25 @@ function safeFileName(name) {
   return `${Date.now()}_${base}`;
 }
 
+// يستعيد عميل Supabase والجلسة قبل أي رفع؛ فحص cloudReady وحده قد يكون
+// false لحظياً أثناء بدء التطبيق أو تجديد الجلسة رغم أن بيانات الاتصال صحيحة.
+async function ensureCloudReadyForUpload() {
+  try {
+    if (!db && typeof cloudInit === "function") cloudInit();
+    if (db && !cloudUser && db.auth && typeof db.auth.getSession === "function") {
+      const { data, error } = await db.auth.getSession();
+      if (!error && data && data.session && data.session.user) cloudUser = data.session.user;
+    }
+    if (db && !cloudUser && typeof ensureFreshSession === "function") await ensureFreshSession();
+  } catch (e) { console.warn("تعذر استعادة جلسة Supabase قبل الرفع:", e); }
+  return !!db && !!cloudUser;
+}
+
 // يرفع ملفاً ويُرجع رابطه العام الدائم
 async function uploadToStorage(file, folder) {
   if (!file) return null;
-  if (!cloudReady()) {
-    throw new Error("سجّل الدخول للسحابة أولاً ليُرفع الملف.");
+  if (!(await ensureCloudReadyForUpload())) {
+    throw new Error("لا توجد جلسة Supabase صالحة لرفع الملف. سجّل الدخول ثم أعد المحاولة.");
   }
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new Error(`حجم الملف ${(file.size / 1048576).toFixed(1)} ميجابايت — الحد ${MAX_UPLOAD_BYTES / 1048576} ميجابايت.`);
@@ -18260,7 +18275,7 @@ async function resolveImageSrc(v) {
 
 // يرفع كل الصور المعلّقة — يعمل عند تسجيل الدخول وعودة الاتصال
 async function _flushPendingImages(silent) {
-  if (!cloudReady()) return { sent: 0, failed: 0 };
+  if (!(await ensureCloudReadyForUpload())) return { sent: 0, failed: 0, skipped: true };
   const keys = await pendingImgKeys();
   if (!keys.length) return { sent: 0, failed: 0 };
 

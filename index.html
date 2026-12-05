@@ -14509,8 +14509,8 @@ async function cloudSignIn(email, password) {
     try { if (typeof startRealtime === "function") startRealtime(); } catch (e) { console.error("realtime:", e); }
     // ترحيل صامت: أول دخول بعد التحديث يرفع الكوتيشنات مجزّأة
     try { if (typeof flushQuoteShards === "function") flushQuoteShards(); } catch (e) {}
-    // الصور المعلّقة تُرفع تلقائياً — لا تبقى محلية للأبد
-    try { if (typeof flushPendingImages === "function") flushPendingImages(true); } catch (e) {}
+    // انتظر رفع الصور المعلّقة بعد الدخول حتى لا يظهر نجاح قبل اكتمال الرفع.
+    try { if (typeof flushPendingImages === "function") await flushPendingImages(true); } catch (e) { console.warn("رفع الصور بعد الدخول:", e); }
     try { if (typeof autoPullIfEmptyApp === "function") autoPullIfEmptyApp(); } catch (e) {}
     try { if (typeof showToast === "function") showToast(`مرحباً ${cloudUser.email || ""}`, "ok"); } catch (e) {}
     return true;
@@ -16460,6 +16460,7 @@ function attachAuthListener() {
           if (typeof setAppMode === "function") setAppMode("user");
           if (typeof startRealtime === "function") startRealtime();
           flushCloudSync();
+          try { flushPendingImages(true); } catch (e) { console.warn("رفع الصور بعد استعادة الجلسة:", e); }
           return;
         }
         if (event === "SIGNED_OUT") {
@@ -18258,7 +18259,7 @@ async function resolveImageSrc(v) {
 }
 
 // يرفع كل الصور المعلّقة — يعمل عند تسجيل الدخول وعودة الاتصال
-async function flushPendingImages(silent) {
+async function _flushPendingImages(silent) {
   if (!cloudReady()) return { sent: 0, failed: 0 };
   const keys = await pendingImgKeys();
   if (!keys.length) return { sent: 0, failed: 0 };
@@ -18287,10 +18288,12 @@ async function flushPendingImages(silent) {
       (quotes || []).forEach(swap);
       try { swap(getData("cg_current_state", {})); } catch (e) {}
       (products || []).forEach(swap);
+      const settingsReplaced = settings && typeof settings === "object" ? swap(settings) : 0;
 
-      if (replaced) {
+      if (replaced || settingsReplaced) {
         setData("cg_quotes", quotes);
         setData("cg_products", products);
+        if (settingsReplaced) setData("cg_settings", settings);
       }
       await pendingImgDelete(id);
       sent++;
@@ -18303,6 +18306,17 @@ async function flushPendingImages(silent) {
   if (sent && !silent) showToast(`رُفعت ${sent} صورة`, "ok");
   if (sent) { try { renderAllRows(); } catch (e) {} }
   return { sent, failed };
+}
+
+// عملية واحدة فقط في كل لحظة: اختيار الصورة ثم حفظ المنتج قد يستدعيان الرفع معاً.
+// بدون هذا القفل قد يرفع الطلبان نفس المرجع، ويحذف أحدهما سجل IndexedDB قبل الآخر.
+let pendingImagesFlushPromise = null;
+async function flushPendingImages(silent) {
+  if (pendingImagesFlushPromise) return pendingImagesFlushPromise;
+  pendingImagesFlushPromise = _flushPendingImages(silent)
+    .catch(err => { console.warn("تعذّر رفع الصور المعلقة:", err); return { sent: 0, failed: 1, error: err }; })
+    .finally(() => { pendingImagesFlushPromise = null; });
+  return pendingImagesFlushPromise;
 }
 
 
